@@ -1,0 +1,15 @@
+services:
+  omnibox-style:
+    # 从 GitHub Container Registry 拉取镜像（GitHub Actions 自动构建推送）
+    # GITHUB_USER 改成你的 GitHub 用户名，REPO_NAME 默认为 omnibox-style
+    image: ghcr.io/${GITHUB_USER:-YOUR_GITHUB_USER}/${REPO_NAME:-omnibox-style}:latest
+    container_name: omnibox-style
+    restart: unless-stopped
+    ports:
+      - "7024:3000"
+    volumes:
+      # 真实配置（含订阅 token）只在 NAS 本地，不进镜像、不进仓库
+      # 部署前把 config.example.json 复制为 config.json 并填入你的订阅地址
+      - ./config.json:/app/config.json
+    environment:
+      - PORT=3000

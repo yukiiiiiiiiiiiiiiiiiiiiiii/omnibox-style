@@ -1,0 +1,13 @@
+{
+  "styleType": "rect",
+  "sources": [
+    {
+      "id": "mv_source",
+      "name": "MV源",
+      "originUrl": "https://把这里换成你的OmniBox订阅链接",
+      "defaultRatio": 1.33,
+      "ratioByKey": {},
+      "ratioByName": []
+    }
+  ]
+}
