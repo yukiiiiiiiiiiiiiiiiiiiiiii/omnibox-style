@@ -1,0 +1,6 @@
+# 真实配置含订阅 token，绝不入库
+config.json
+# 备份/临时文件
+*.bak
+*.log
+.DS_Store
