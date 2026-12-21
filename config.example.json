@@ -4,7 +4,7 @@
     {
       "id": "mv_source",
       "name": "默认源",
-      "originUrl": "http://肥猫.net",
+      "originUrl": "https://9280.kstore.vip/aiwex.json",
       "defaultRatio": 0.75,
       "ratioByKey": {},
       "ratioByName": []
