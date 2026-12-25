@@ -28,8 +28,30 @@ const path = require('path');
 
 const CONFIG_PATH = process.env.CONFIG_PATH || path.join(__dirname, 'config.json');
 const SCRIPTS_DIR = process.env.SCRIPTS_DIR || path.join(__dirname, 'scripts');
+const TEMPLATE_PATH = path.join(__dirname, 'config.example.json');
 const PORT = Number(process.env.PORT || 3000);
 const MAX_SCRIPT_SIZE = Number(process.env.MAX_SCRIPT_SIZE || 2 * 1024 * 1024);
+
+// 首次启动时从脱敏模板初始化配置；不再把带默认源的 config.json 烘焙进镜像
+function ensureConfig() {
+  try {
+    loadConfig();
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      const tpl = fs.existsSync(TEMPLATE_PATH)
+        ? JSON.parse(fs.readFileSync(TEMPLATE_PATH, 'utf8'))
+        : { styleType: 'rect', sources: [] };
+      fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
+      fs.writeFileSync(CONFIG_PATH, JSON.stringify(tpl, null, 2), 'utf8');
+      console.warn('[警告] 已自动创建默认配置：' + CONFIG_PATH);
+      console.warn('[警告] 若未挂载持久化卷，容器重建后新增的源和 PY 脚本会丢失！');
+    } else if (e.code === 'EISDIR') {
+      console.error('[错误] ' + CONFIG_PATH + ' 是目录而不是文件；请删除宿主机上同名目录，确保挂载的是文件，或改用 ./data:/app/data 目录挂载。');
+    } else {
+      console.error('[错误] 配置读取失败：' + e.message);
+    }
+  }
+}
 
 function loadConfig() {
   const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
@@ -370,7 +392,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <h1>Json影视源WEB管理系统</h1>
+  <h1>OmniBox 海报横竖设置</h1>
   <p class="sub">多源管理：设置各站点海报比例、上传本地 PY 脚本置顶注入、删除/恢复原始 JSON 站点，保存后立即生效</p>
 
   <div class="card">
@@ -1046,9 +1068,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+ensureConfig();
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log('OmniBox style proxy listening on http://0.0.0.0:' + PORT);
   console.log('Web 设置界面: http://<NAS_IP>:' + PORT + '/admin');
   console.log('订阅地址示例: http://<NAS_IP>:' + PORT + '/s/{源ID}');
+  console.log('配置文件: ' + CONFIG_PATH);
   console.log('PY 脚本目录: ' + SCRIPTS_DIR);
 });

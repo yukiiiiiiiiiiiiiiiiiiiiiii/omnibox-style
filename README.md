@@ -1,6 +1,6 @@
 # OmniBox 海报横竖设置服务（多源版）
 
-一个轻量 Docker 服务：拉取 OmniBox 生成的订阅 JSON，给每个站点注入 `style` 字段，让 TVBox/FongMi/OK 等客户端按横版/竖版显示海报。带 Web 管理界面，可同时管理多条 JSON 源、为每条源的每个站点单独设置横竖、上传本地 PY 脚本置顶注入，以及删除/恢复原始 JSON 里的站点。
+一个轻量 Docker 服务：拉取 OmniBox 生成的订阅 JSON，给每个站点注入 `style` 字段，让 TVBox/FongMi/OK 等客户端按横版/竖版显示海报。带 Web 管理界面，可同时管理多条 JSON 源、为每条源的每个站点单独设置横竖、上传本地 PY 脚本置顶注入，以及删除/恢复、排序原始 JSON 里的站点。
 
 ## 镜像
 
@@ -14,15 +14,8 @@ ghcr.io/<你的GitHub用户名>/<仓库名>:latest
 
 ## 在 NAS 上部署（docker compose）
 
-1. 新建一个文件夹，放入本仓库的 `docker-compose.yml`、`config.example.json`，以及 `.github` 之外的文件（可选）。
-2. 生成真实配置（含订阅地址，不入库）：
-
-   ```
-   cp config.example.json config.json
-   ```
-
-   编辑 `config.json`，把 `originUrl` 换成你的 OmniBox 订阅链接；也可以什么都不填，直接在 Web 界面里添加源。
-3. 设置 GitHub 用户名后启动：
+1. 新建一个文件夹，放入本仓库的 `docker-compose.yml` 与 `config.example.json`。
+2. 设置 GitHub 用户名后启动（**无需手动复制 config.json**，首次启动会自动从模板初始化到 `./data/config.json`）：
 
    ```
    export GITHUB_USER=你的GitHub用户名
@@ -31,9 +24,37 @@ ghcr.io/<你的GitHub用户名>/<仓库名>:latest
    ```
 
    如果 GHCR 镜像是私有的，先 `docker login ghcr.io`（用 GitHub Personal Access Token，需 `read:packages` 权限）。
-4. 打开管理界面：`http://<NAS_IP>:7024/admin`
+3. 打开管理界面：`http://<NAS_IP>:7024/admin`，在 Web 界面添加源即可。
 
-> 从旧版本升级时，请在 `docker-compose.yml` 中补上 `./scripts:/app/scripts` 卷挂载，用于持久化 Web 上传的 `.py` 脚本。
+### 数据持久化（重要）
+
+所有 Web 端新增的源、比例设置、已删除站点、排序、PY 脚本都保存在宿主机 `./data/` 目录（`config.json` + `scripts/`），由 `docker-compose.yml` 中的 `- ./data:/app/data` 挂载：
+
+- **必须在 compose 文件所在目录执行 `docker compose`**，`./data` 是相对路径；换目录执行会指向另一个空目录，看起来像「数据丢了」。
+- 镜像内**不再烘焙 `config.json`**，只有脱敏模板 `config.example.json`；首次启动自动初始化配置，因此即使某次忘了挂载，也不会再出现「只剩默认源」的假象，容器日志会打印 `[警告] 若未挂载持久化卷，容器重建后新增的源和 PY 脚本会丢失！`。
+- 更新镜像后想确认挂载是否正常：
+
+  ```
+  docker inspect omnibox-style --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+  docker logs omnibox-style | head -20
+  ```
+
+  应看到 `.../data -> /app/data`，且日志中的「配置文件」为 `/app/data/config.json`。
+
+### 从旧版（挂载 `./config.json` 与 `./scripts`）迁移
+
+旧的挂载方式仍然兼容；若要切换到新的单目录挂载，先停容器再迁移数据：
+
+```
+docker compose down
+mkdir -p data
+cp config.json data/config.json      # 若文件存在
+cp -r scripts/. data/scripts/        # 若目录存在
+# 然后换成新版 docker-compose.yml
+docker compose up -d
+```
+
+> 如果旧容器里还有没来得及备份的配置，可在删除容器前用 `docker cp omnibox-style:/app/config.json ./config.json` 与 `docker cp omnibox-style:/app/scripts ./scripts-old` 把容器内数据抢救出来。
 
 ## 订阅地址
 
@@ -49,7 +70,7 @@ ghcr.io/<你的GitHub用户名>/<仓库名>:latest
 
 ## 安全说明
 
-- `config.json` 含订阅 token，`scripts/` 含用户上传的 `.py` 脚本，均已加入 `.gitignore`，不会入库；镜像里只放脱敏的 `config.example.json`，真实配置与脚本通过卷挂载。
+- `config.json` 含订阅 token，`scripts/` 含用户上传的 `.py` 脚本，`data/` 是持久化目录，均已加入 `.gitignore`，不会入库；镜像里只放脱敏的 `config.example.json`，真实配置与脚本通过卷挂载。
 - 本服务会把上传的 `.py` 脚本原样托管给客户端执行，仅部署在受信任的局域网/私有网络中，请勿把管理端口暴露到公网。
 - `MAX_SCRIPT_SIZE` 环境变量可限制单个脚本大小，默认 2MB。
 
@@ -63,8 +84,8 @@ docker build -t omnibox-style:latest .
 
 | 文件 | 作用 |
 | --- | --- |
-| `server.js` | 服务主程序（原生 Node http，无第三方依赖），内嵌 Web 管理界面 |
-| `Dockerfile` | 基于 node:22-alpine，预建 `/app/scripts` 目录 |
+| `server.js` | 服务主程序（原生 Node http，无第三方依赖），内嵌 Web 管理界面，首次启动自动初始化配置 |
+| `Dockerfile` | 基于 node:22-alpine，只放脱敏模板，预建 `/app/data` 与 `/app/scripts` |
 | `config.example.json` | 脱敏配置模板 |
-| `docker-compose.yml` | NAS 部署编排（从 GHCR 拉镜像，挂载 config.json 与 scripts/） |
+| `docker-compose.yml` | NAS 部署编排，目录挂载 `./data:/app/data` 持久化配置与脚本 |
 | `.github/workflows/docker-publish.yml` | 自动构建并推送镜像到 GHCR |
