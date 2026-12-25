@@ -339,7 +339,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OmniBox 海报横竖设置</title>
+<title>JSON影视源WEB管理系统</title>
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; background:#f5f6f8; color:#1f2733; }
@@ -392,7 +392,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <h1>OmniBox 海报横竖设置</h1>
+  <h1>JSON影视源WEB管理系统</h1>
   <p class="sub">多源管理：设置各站点海报比例、上传本地 PY 脚本置顶注入、删除/恢复原始 JSON 站点，保存后立即生效</p>
 
   <div class="card">

@@ -1,4 +1,4 @@
-# OmniBox 海报横竖设置服务（多源版）
+# JSON影视源WEB管理系统
 
 一个轻量 Docker 服务：拉取 OmniBox 生成的订阅 JSON，给每个站点注入 `style` 字段，让 TVBox/FongMi/OK 等客户端按横版/竖版显示海报。带 Web 管理界面，可同时管理多条 JSON 源、为每条源的每个站点单独设置横竖、上传本地 PY 脚本置顶注入，以及删除/恢复、排序原始 JSON 里的站点。
 
