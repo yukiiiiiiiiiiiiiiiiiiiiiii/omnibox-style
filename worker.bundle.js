@@ -566,7 +566,20 @@ var require_admin_html = __commonJS({
       var data = await r.json();
       if (!r.ok || data.error) throw new Error(data.error || ('HTTP ' + r.status));
       renderSites(data);
-    } catch (e) { status('\u52A0\u8F7D\u7AD9\u70B9\u5931\u8D25\uFF1A' + e.message, true); }
+    } catch (e) {
+      // \u517C\u5BB9\u5386\u53F2\u9057\u7559\u7684\u7A7A\u5730\u5740\u6E90\uFF1A\u4ECD\u663E\u793A\u8BE6\u60C5\u4E0E\u300C\u5220\u9664\u6B64\u6E90\u300D\u6309\u94AE\uFF0C\u4FBF\u4E8E\u8865\u5730\u5740\u6216\u5220\u9664
+      var src = activeSource();
+      if (src) {
+        $('detail').style.display = '';
+        $('rows').innerHTML = '';
+        $('srcName').value = src.name || '';
+        $('srcUrl').value = src.originUrl || '';
+        $('subUrlLine').innerHTML = '\u6B64\u6E90\u8BA2\u9605\u5730\u5740\uFF1A<span class="suburl">' + esc(location.protocol + '//' + location.host + '/s/' + src.id) + '</span>';
+        renderPy(null);
+        renderDeleted([]);
+      }
+      status('\u52A0\u8F7D\u7AD9\u70B9\u5931\u8D25\uFF1A' + e.message + '\uFF08\u8BF7\u8865\u5145\u8BA2\u9605\u5730\u5740\u6216\u5220\u9664\u6B64\u6E90\uFF09', true);
+    }
   }
 
   function collect() {
@@ -585,10 +598,12 @@ var require_admin_html = __commonJS({
     var dv = $('defaultRatio').value;
     var defaultRatio = dv === 'custom' ? parseFloat($('defaultCustom').value) : parseFloat(dv);
     if (isNaN(defaultRatio)) { status('\u9ED8\u8BA4\u6BD4\u4F8B\u4E0D\u662F\u6709\u6548\u6570\u5B57', true); return; }
+    var url = $('srcUrl').value.trim();
+    if (!url) { status('\u8BA2\u9605\u5730\u5740\u4E0D\u80FD\u4E3A\u7A7A', true); return; }
     var payload = {
       id: src.id,
       name: $('srcName').value.trim() || src.name,
-      originUrl: $('srcUrl').value.trim(),
+      originUrl: url,
       defaultRatio: defaultRatio,
       ratioByKey: collect()
     };
@@ -607,7 +622,7 @@ var require_admin_html = __commonJS({
   async function addSource() {
     var name = $('newName').value.trim();
     var url = $('newUrl').value.trim();
-    if (!name) { status('\u8BF7\u586B\u6E90\u540D\u79F0', true); return; }
+    if (!name || !url) { status('\u6E90\u540D\u79F0\u548C\u8BA2\u9605\u5730\u5740\u90FD\u5FC5\u987B\u586B\u5199', true); return; }
     status('\u6DFB\u52A0\u4E2D\u2026');
     try {
       var r = await fetch('/api/sources', {
@@ -978,6 +993,7 @@ var index_default = {
       if (pathname === "/api/sources" && method === "POST") {
         const body = JSON.parse(await readTextBody(request));
         if (!body.name || !String(body.name).trim()) return json({ ok: false, error: "\u6E90\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A" }, 400);
+        if (!body.originUrl || !String(body.originUrl).trim()) return json({ ok: false, error: "\u8BA2\u9605\u5730\u5740\u4E0D\u80FD\u4E3A\u7A7A" }, 400);
         const id = body.id && cfg.sources.some((s) => s.id === body.id) ? body.id : "src_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         const src2 = {
           id,
