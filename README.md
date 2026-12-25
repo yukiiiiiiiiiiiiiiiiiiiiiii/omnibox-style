@@ -76,12 +76,12 @@ docker compose up -d
 
 ## cloudflare部署（可选）
 
-1，建库：Workers & Pages → D1 SQL Database → Create Database，名称 json-source-manager-db
-2，建表：进入该库 → Console → 粘贴 schema.sql 全文执行
-3，建 Worker：Create Worker，名称 json-source-web-manager → Deploy → Edit code → 全选替换为 worker.bundle.js → Deploy
-4，绑 D1：Worker → Settings → Variables and Resources → D1 Database Bindings → Add binding，变量名必须精确为 DB，选上述库 → Deploy
-5，绑域名
-6，访问域名/admin，进入管理界面
+1，建库：Workers & Pages → D1 SQL Database → Create Database，名称 json-source-manager-db<br>
+2，建表：进入该库 → Console → 粘贴 schema.sql 全文执行<br>
+3，建 Worker：Create Worker，名称 json-source-web-manager → Deploy → Edit code → 全选替换为 worker.bundle.js → Deploy<br>
+4，绑 D1：Worker → Settings → Variables and Resources → D1 Database Bindings → Add binding，变量名必须精确为 DB，选上述库 → Deploy<br>
+5，绑域名<br>
+6，访问域名/admin，进入管理界面<br>
 
 ## 文件说明
 
