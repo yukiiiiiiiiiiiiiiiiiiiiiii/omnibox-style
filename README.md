@@ -74,7 +74,7 @@ docker compose up -d
 - 本服务会把上传的 `.py` 脚本原样托管给客户端执行，仅部署在受信任的局域网/私有网络中，请勿把管理端口暴露到公网。
 - `MAX_SCRIPT_SIZE` 环境变量可限制单个脚本大小，默认 2MB。
 
-## cloudflare部署（可选）
+## cloudflare部署（功能一致，多一种选择）
 
 1，建库：Workers & Pages → D1 SQL Database → Create Database，名称 json-source-manager-db<br>
 2，建表：进入该库 → Console → 粘贴 schema.sql 全文执行<br>
