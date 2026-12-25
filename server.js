@@ -370,7 +370,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <h1>OmniBox 海报横竖设置</h1>
+  <h1>Json影视源WEB管理系统</h1>
   <p class="sub">多源管理：设置各站点海报比例、上传本地 PY 脚本置顶注入、删除/恢复原始 JSON 站点，保存后立即生效</p>
 
   <div class="card">
