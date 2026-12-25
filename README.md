@@ -1,6 +1,6 @@
 # JSON影视源WEB管理系统
 
-一个轻量 Docker 服务：拉取 OmniBox 生成的订阅 JSON，给每个站点注入 `style` 字段，让 TVBox/FongMi/OK 等客户端按横版/竖版显示海报。带 Web 管理界面，可同时管理多条 JSON 源、为每条源的每个站点单独设置横竖、上传本地 PY 脚本置顶注入，以及删除/恢复、排序原始 JSON 里的站点。
+一个轻量 Docker 服务，具体功能包括：py脚本注入，影视源各站点顺序调整，失效站点删除及恢复，各个站点海报方向调整。支持同时管理多个影视源，整理好的源给出新的托管地址，直接导入该地址，就可以加载修改后的源了。
 
 ## 镜像
 
@@ -74,11 +74,14 @@ docker compose up -d
 - 本服务会把上传的 `.py` 脚本原样托管给客户端执行，仅部署在受信任的局域网/私有网络中，请勿把管理端口暴露到公网。
 - `MAX_SCRIPT_SIZE` 环境变量可限制单个脚本大小，默认 2MB。
 
-## 本地构建（可选）
+## cloudflare部署（可选）
 
-```
-docker build -t omnibox-style:latest .
-```
+1，建库：Workers & Pages → D1 SQL Database → Create Database，名称 json-source-manager-db
+2，建表：进入该库 → Console → 粘贴 schema.sql 全文执行
+3，建 Worker：Create Worker，名称 json-source-web-manager → Deploy → Edit code → 全选替换为 worker.bundle.js → Deploy
+4，绑 D1：Worker → Settings → Variables and Resources → D1 Database Bindings → Add binding，变量名必须精确为 DB，选上述库 → Deploy
+5，绑域名
+6，访问域名/admin，进入管理界面
 
 ## 文件说明
 
