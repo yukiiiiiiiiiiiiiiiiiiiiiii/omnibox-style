@@ -12,6 +12,7 @@
  *   GET    /api/sources              源列表（元数据）
  *   GET    /api/sites?source=ID      某源的站点 + 比例 + 已删除列表 + py 站点信息
  *   POST   /api/sites?source=ID      删除/恢复站点（body: {siteId, deleted} 或 {restoreAll:true}）
+ *   POST   /api/sites/order?source=ID 调整站点排序（body: {order:[siteId,...]} 或 {reset:true}）
  *   POST   /api/sources              新增/更新源（带 id 更新，不带 id 新增）
  *   DELETE /api/sources?source=ID    删除源
  *   PUT    /api/scripts?source=ID    上传本地 .py 脚本并置顶注入站点
@@ -61,6 +62,7 @@ function normalizeConfig(cfg) {
     if (!s.ratioByKey || typeof s.ratioByKey !== 'object') s.ratioByKey = {};
     if (!Array.isArray(s.ratioByName)) s.ratioByName = [];
     if (!Array.isArray(s.deletedKeys)) s.deletedKeys = [];
+    if (!Array.isArray(s.siteOrder)) s.siteOrder = [];
     if (s.pySite && typeof s.pySite === 'object') {
       if (!s.pySite.fileName) s.pySite = null;
       else if (!s.pySite.sourceId) s.pySite.sourceId = s.id;
@@ -199,15 +201,31 @@ function buildPySite(py, base) {
   };
 }
 
-// 在原始订阅数据上：剔除已删除站点，并把 PY 站点插到 sites[0]
+// 按持久化的 siteOrder 排序；未在 order 中的站点保持相对顺序排在后面
+function sortSites(list, order) {
+  if (!Array.isArray(order) || !order.length) return list;
+  const rank = new Map();
+  order.forEach((id, i) => { if (!rank.has(id)) rank.set(id, i); });
+  return list
+    .map((site, idx) => ({ site, idx }))
+    .sort((a, b) => {
+      const ra = rank.has(siteId(a.site)) ? rank.get(siteId(a.site)) : Infinity;
+      const rb = rank.has(siteId(b.site)) ? rank.get(siteId(b.site)) : Infinity;
+      return ra !== rb ? ra - rb : a.idx - b.idx;
+    })
+    .map(x => x.site);
+}
+
+// 在原始订阅数据上：剔除已删除站点、置顶 PY 站点，再按 siteOrder 排序
 function applySiteChanges(data, src, base) {
   const arr = getSitesArray(data);
   if (!arr) return [];
   const deleted = new Set(src.deletedKeys || []);
   const list = arr.filter(s => !deleted.has(siteId(s)));
   if (src.pySite && src.pySite.fileName) list.unshift(buildPySite(src.pySite, base));
+  const ordered = sortSites(list, src.siteOrder);
   arr.length = 0;
-  arr.push(...list);
+  arr.push(...ordered);
   return arr;
 }
 
@@ -318,6 +336,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
   button.bulk { background:#ebf4ff; color:#2b6cb0; }
   button.danger { background:#fff5f5; color:#c53030; }
   button.mini { padding:4px 10px; font-size:12px; }
+  button.move-btn { padding:3px 7px; font-size:13px; background:#edf2f7; color:#4a5568; margin-right:4px; }
+  button.move-btn:disabled { opacity:.35; cursor:not-allowed; }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .tab { padding:7px 14px; border-radius:18px; background:#edf2f7; color:#4a5568; font-size:14px; cursor:pointer; }
   .tab.active { background:#3182ce; color:#fff; }
@@ -402,7 +422,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 
     <table style="margin-top:14px">
       <thead>
-        <tr><th style="width:24%">站点</th><th style="width:20%">KEY</th><th style="width:34%">海报比例</th><th style="width:12%">当前来源</th><th style="width:10%">操作</th></tr>
+        <tr><th style="width:21%">站点</th><th style="width:18%">KEY</th><th style="width:29%">海报比例</th><th style="width:11%">当前来源</th><th style="width:11%">排序</th><th style="width:10%">操作</th></tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
@@ -410,6 +430,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
       <button class="bulk" data-bulk="1.33">全部横版 4:3</button>
       <button class="bulk" data-bulk="0.75">全部竖版 3:4</button>
       <button class="bulk" data-bulk="follow">全部跟随默认</button>
+      <button class="bulk" id="resetOrderBtn">恢复默认排序</button>
       <button class="primary" id="saveBtn" style="margin-left:auto">保存设置</button>
       <button class="danger" id="deleteBtn">删除此源</button>
     </div>
@@ -526,8 +547,9 @@ const ADMIN_HTML = `<!DOCTYPE html>
     $('subUrlLine').innerHTML = '此源订阅地址：<span class="suburl">' + esc(location.protocol + '//' + location.host + '/s/' + data.id) + '</span>';
     renderPy(data.pySite);
     renderDeleted(data.deletedKeys);
-    data.sites.forEach(function (site) {
+    data.sites.forEach(function (site, idx) {
       var tr = document.createElement('tr');
+      tr.dataset.siteId = site.id;
       var tdName = document.createElement('td'); tdName.textContent = site.name || '(未命名)'; tr.appendChild(tdName);
       var tdKey = document.createElement('td'); tdKey.textContent = site.key || '-'; tdKey.className = 'muted'; tr.appendChild(tdKey);
       tr.appendChild(makeRatioSelect(site));
@@ -536,6 +558,14 @@ const ADMIN_HTML = `<!DOCTYPE html>
       tag.className = 'tag' + (site.isPy ? ' py' : site.source === 'key' ? ' key' : site.source === 'name' ? ' name' : '');
       tag.textContent = site.isPy ? 'PY 注入' : (SOURCE_LABEL[site.source] || site.source);
       tdSrc.appendChild(tag); tr.appendChild(tdSrc);
+      var tdOrder = document.createElement('td');
+      var up = document.createElement('button'); up.className = 'move-btn'; up.textContent = '↑'; up.title = '上移';
+      up.disabled = idx === 0;
+      up.addEventListener('click', function () { moveSite(idx, -1); });
+      var down = document.createElement('button'); down.className = 'move-btn'; down.textContent = '↓'; down.title = '下移';
+      down.disabled = idx === data.sites.length - 1;
+      down.addEventListener('click', function () { moveSite(idx, 1); });
+      tdOrder.appendChild(up); tdOrder.appendChild(down); tr.appendChild(tdOrder);
       var tdOp = document.createElement('td');
       var btn = document.createElement('button'); btn.className = 'danger mini';
       if (site.isPy) {
@@ -679,6 +709,41 @@ const ADMIN_HTML = `<!DOCTYPE html>
     } catch (e) { status('移除失败：' + e.message, true); }
   }
 
+  async function saveOrder(order) {
+    var r = await fetch('/api/sites/order?source=' + encodeURIComponent(activeId), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: order })
+    });
+    var res = await r.json();
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+  }
+
+  async function moveSite(idx, delta) {
+    var ids = Array.prototype.map.call(document.querySelectorAll('#rows tr'), function (tr) { return tr.dataset.siteId; });
+    var target = idx + delta;
+    if (target < 0 || target >= ids.length) return;
+    var tmp = ids[idx]; ids[idx] = ids[target]; ids[target] = tmp;
+    status('调整排序中…');
+    try {
+      await saveOrder(ids);
+      await selectSource(activeId);
+      status('排序已保存并生效');
+    } catch (e) { status('排序失败：' + e.message, true); }
+  }
+
+  async function resetOrder() {
+    try {
+      var r = await fetch('/api/sites/order?source=' + encodeURIComponent(activeId), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reset: true })
+      });
+      var res = await r.json();
+      if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+      await selectSource(activeId);
+      status('已恢复默认排序');
+    } catch (e) { status('恢复排序失败：' + e.message, true); }
+  }
+
   async function changeSiteDeleted(siteId, deleted) {
     if (deleted && !confirm('确定从订阅中删除站点「' + siteId + '」？可随时恢复。')) return;
     status(deleted ? '删除中…' : '恢复中…');
@@ -718,6 +783,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
   $('pyUploadBtn').addEventListener('click', uploadPy);
   $('pyRemoveBtn').addEventListener('click', removePy);
   $('restoreAllBtn').addEventListener('click', restoreAllSites);
+  $('resetOrderBtn').addEventListener('click', resetOrder);
   document.querySelectorAll('.bulk[data-bulk]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var v = this.getAttribute('data-bulk');
@@ -784,7 +850,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { sources: cfg.sources.map(publicSource) });
     }
 
-    // 新增 / 更新源（保留 deletedKeys / pySite）
+    // 新增 / 更新源（保留 deletedKeys / pySite / siteOrder）
     if (pathname === '/api/sources' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req));
@@ -802,7 +868,7 @@ const server = http.createServer(async (req, res) => {
         };
         const idx = cfg.sources.findIndex(s => s.id === id);
         if (idx >= 0) cfg.sources[idx] = { ...cfg.sources[idx], ...src };
-        else cfg.sources.push({ ...src, deletedKeys: [], pySite: null });
+        else cfg.sources.push({ ...src, deletedKeys: [], pySite: null, siteOrder: [] });
         saveConfig(cfg);
         return sendJson(res, 200, { ok: true, id, sources: cfg.sources.map(publicSource) });
       } catch (e) {
@@ -820,6 +886,27 @@ const server = http.createServer(async (req, res) => {
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* 忽略 */ }
       }
       return sendJson(res, 200, { ok: true, sources: cfg.sources.map(publicSource) });
+    }
+
+    // 调整某源的站点排序（含 PY 注入站点）
+    if (pathname === '/api/sites/order' && req.method === 'POST') {
+      const src = findSource(cfg, url.searchParams.get('source') || url.searchParams.get('id'));
+      if (!src) return sendJson(res, 400, { ok: false, error: '未找到指定源' });
+      try {
+        const body = JSON.parse(await readBody(req));
+        if (body.reset === true) {
+          src.siteOrder = [];
+        } else if (Array.isArray(body.order)) {
+          const seen = new Set();
+          src.siteOrder = body.order.map(x => String(x || '').trim()).filter(x => x && !seen.has(x) && seen.add(x));
+        } else {
+          return sendJson(res, 400, { ok: false, error: '缺少 order 数组' });
+        }
+        saveConfig(cfg);
+        return sendJson(res, 200, { ok: true, siteOrder: src.siteOrder });
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: '排序失败：' + e.message });
+      }
     }
 
     // 删除 / 恢复某源的站点
@@ -867,6 +954,8 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(filePath, buf);
         if (src.pySite && src.pySite.fileName && src.pySite.fileName !== fileName) {
           removeScriptFile(src.id, src.pySite.fileName);
+          const oldPyId = 'key:' + src.pySite.key;
+          src.siteOrder = (src.siteOrder || []).filter(id => id !== oldPyId);
         }
         const customName = safeDecode(req.headers['x-site-name'] || '').trim();
         const customKey = safeDecode(req.headers['x-site-key'] || '').trim();
@@ -879,6 +968,9 @@ const server = http.createServer(async (req, res) => {
           quickSearch: 1,
           filterable: 1,
         };
+        // 新注入的 PY 站点默认置顶
+        const pyId = 'key:' + src.pySite.key;
+        src.siteOrder = [pyId, ...(src.siteOrder || []).filter(id => id !== pyId)];
         saveConfig(cfg);
         return sendJson(res, 200, { ok: true, pySite: publicPySite(src.pySite, base) });
       } catch (e) {
@@ -890,7 +982,11 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/scripts' && req.method === 'DELETE') {
       const src = findSource(cfg, url.searchParams.get('source'));
       if (!src) return sendJson(res, 400, { ok: false, error: '未找到指定源' });
-      if (src.pySite) removeScriptFile(src.id, src.pySite.fileName);
+      if (src.pySite) {
+        removeScriptFile(src.id, src.pySite.fileName);
+        const pyId = 'key:' + src.pySite.key;
+        src.siteOrder = (src.siteOrder || []).filter(id => id !== pyId);
+      }
       src.pySite = null;
       saveConfig(cfg);
       return sendJson(res, 200, { ok: true });
@@ -908,6 +1004,7 @@ const server = http.createServer(async (req, res) => {
           id: src.id, name: src.name, originUrl: src.originUrl, defaultRatio: src.defaultRatio,
           sites: sites.map(s => siteView(s, src, !!(src.pySite && s.api === pySiteApi(src.pySite, base)))),
           deletedKeys: src.deletedKeys,
+          siteOrder: src.siteOrder,
           pySite: publicPySite(src.pySite, base),
         });
       } catch (e) {
