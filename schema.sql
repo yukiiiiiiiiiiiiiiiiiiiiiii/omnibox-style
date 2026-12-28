@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS sources (
   deleted_keys TEXT NOT NULL DEFAULT '[]',
   site_order TEXT NOT NULL DEFAULT '[]',
   py_site TEXT,
+  py_sites TEXT NOT NULL DEFAULT '[]',
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 

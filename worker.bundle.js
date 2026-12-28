@@ -58,10 +58,25 @@ var require_core = __commonJS({
         if (!Array.isArray(s.ratioByName)) s.ratioByName = [];
         if (!Array.isArray(s.deletedKeys)) s.deletedKeys = [];
         if (!Array.isArray(s.siteOrder)) s.siteOrder = [];
-        if (s.pySite && typeof s.pySite === "object") {
-          if (!s.pySite.fileName) s.pySite = null;
-          else if (!s.pySite.sourceId) s.pySite.sourceId = s.id;
+        if (s.pySite && typeof s.pySite === "object" && s.pySite.fileName) {
+          if (!s.pySite.sourceId) s.pySite.sourceId = s.id;
+        } else {
+          s.pySite = null;
         }
+        if (!Array.isArray(s.pySites) || !s.pySites.length) {
+          s.pySites = s.pySite ? [s.pySite] : [];
+        }
+        const seenFile = /* @__PURE__ */ new Set();
+        s.pySites = s.pySites.filter((p) => p && typeof p === "object" && p.fileName).map((p) => ({
+          ...p,
+          sourceId: p.sourceId || s.id,
+          fileName: safeFileName2(p.fileName)
+        })).filter((p) => {
+          if (seenFile.has(p.fileName)) return false;
+          seenFile.add(p.fileName);
+          return true;
+        });
+        s.pySite = s.pySites.length ? s.pySites[s.pySites.length - 1] : null;
       });
       if (!cfg.styleType) cfg.styleType = "rect";
       return cfg;
@@ -173,6 +188,10 @@ var require_core = __commonJS({
       };
     }
     __name(publicPySite2, "publicPySite");
+    function publicPySites2(list, base) {
+      return (Array.isArray(list) ? list : []).map((p) => publicPySite2(p, base)).filter(Boolean);
+    }
+    __name(publicPySites2, "publicPySites");
     function buildPySite2(py, base) {
       const fileName = safeFileName2(py.fileName);
       const stem = fileName.replace(/\.py$/i, "");
@@ -205,7 +224,10 @@ var require_core = __commonJS({
       if (!arr) return [];
       const deleted = new Set(src.deletedKeys || []);
       const list = arr.filter((s) => !deleted.has(siteId2(s)));
-      if (src.pySite && src.pySite.fileName) list.unshift(buildPySite2(src.pySite, base));
+      const pySites = Array.isArray(src.pySites) && src.pySites.length ? src.pySites : src.pySite ? [src.pySite] : [];
+      for (let i = pySites.length - 1; i >= 0; i--) {
+        if (pySites[i] && pySites[i].fileName) list.unshift(buildPySite2(pySites[i], base));
+      }
       const ordered = sortSites(list, src.siteOrder);
       arr.length = 0;
       arr.push(...ordered);
@@ -260,6 +282,7 @@ var require_core = __commonJS({
       baseUrl: baseUrl2,
       pySiteApi: pySiteApi2,
       publicPySite: publicPySite2,
+      publicPySites: publicPySites2,
       buildPySite: buildPySite2,
       sortSites,
       applySiteChanges: applySiteChanges2,
@@ -322,8 +345,11 @@ var require_admin_html = __commonJS({
   .py-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; font-size:14px; }
   .py-form { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .py-form input[type=text] { width:170px; }
-  .py-current { margin-top:10px; font-size:13px; color:#276749; display:none; }
-  .py-current a { color:#2b6cb0; }
+  .py-current { margin-top:10px; display:none; }
+  .py-list { display:flex; flex-direction:column; gap:6px; }
+  .py-item { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; color:#276749; background:#fff; border:1px solid #c6f6d5; border-radius:8px; padding:6px 10px; }
+  .py-item a { color:#2b6cb0; }
+  .py-item .mini { margin-left:auto; }
   .deleted-box { margin-top:16px; padding-top:12px; border-top:1px dashed #e2e8f0; }
   .deleted-head { display:flex; gap:10px; align-items:center; margin-bottom:8px; font-size:13px; color:#718096; }
   .deleted-list { display:flex; gap:8px; flex-wrap:wrap; }
@@ -369,15 +395,14 @@ var require_admin_html = __commonJS({
 
     <div class="py-box">
       <div class="py-head">
-        <strong>\u672C\u5730 PY \u811A\u672C\u6CE8\u5165\uFF08\u7F6E\u9876\uFF09</strong>
-        <span class="muted">\u4E0A\u4F20\u5230\u5F53\u524D\u6E90\u5E76\u6258\u7BA1\uFF0C\u81EA\u52A8\u751F\u6210 type:3 \u7AD9\u70B9\u63D2\u5165 sites[0]</span>
+        <strong>\u672C\u5730 PY \u811A\u672C\u6CE8\u5165\uFF08\u652F\u6301\u591A\u4E2A\uFF0C\u7F6E\u9876\uFF09</strong>
+        <span class="muted">\u53EF\u591A\u6B21\u4E0A\u4F20\u4E0D\u540C .py \u811A\u672C\uFF0C\u6BCF\u4E2A\u751F\u6210\u72EC\u7ACB type:3 \u7AD9\u70B9\u5E76\u7F6E\u9876\uFF1B\u540C\u540D\u4E0A\u4F20\u4E3A\u66FF\u6362</span>
       </div>
       <div class="py-form">
         <input type="file" id="pyFile" accept=".py">
         <label>\u7AD9\u70B9\u540D\u79F0 <input type="text" id="pyName" placeholder="\u7559\u7A7A\u53D6\u6587\u4EF6\u540D"></label>
         <label>\u7AD9\u70B9 KEY <input type="text" id="pyKey" placeholder="\u7559\u7A7A\u81EA\u52A8\u751F\u6210"></label>
         <button class="primary" id="pyUploadBtn">\u4E0A\u4F20\u5E76\u7F6E\u9876</button>
-        <button class="danger" id="pyRemoveBtn" style="display:none">\u79FB\u9664 PY \u7AD9\u70B9</button>
       </div>
       <div class="py-current" id="pyCurrent"></div>
     </div>
@@ -470,17 +495,26 @@ var require_admin_html = __commonJS({
     return td;
   }
 
-  function renderPy(py) {
-    var cur = $('pyCurrent');
-    if (!py) {
-      cur.style.display = 'none';
-      $('pyRemoveBtn').style.display = 'none';
-      return;
-    }
-    cur.style.display = 'block';
-    $('pyRemoveBtn').style.display = 'inline-block';
-    cur.innerHTML = '\u5F53\u524D PY \u7AD9\u70B9\uFF1A<strong>' + esc(py.name || py.fileName) + '</strong> \xB7 KEY <code>' +
-      esc(py.key) + '</code> \xB7 \u811A\u672C <a href="' + esc(py.url) + '" target="_blank">' + esc(py.fileName) + '</a>';
+  function renderPyList(list) {
+    var box = $('pyCurrent');
+    var items = Array.isArray(list) ? list : [];
+    if (!items.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = 'block';
+    var wrap = document.createElement('div'); wrap.className = 'py-list';
+    items.forEach(function (py) {
+      var row = document.createElement('div'); row.className = 'py-item';
+      var info = document.createElement('span');
+      info.innerHTML = 'PY \u7AD9\u70B9\uFF1A<strong>' + esc(py.name || py.fileName) + '</strong> \xB7 KEY <code>' +
+        esc(py.key) + '</code> \xB7 \u811A\u672C <a href="' + esc(py.url) + '" target="_blank">' + esc(py.fileName) + '</a>';
+      row.appendChild(info);
+      var btn = document.createElement('button');
+      btn.className = 'danger mini'; btn.textContent = '\u79FB\u9664';
+      (function (fn) { btn.addEventListener('click', function () { removePy(fn); }); })(py.fileName);
+      row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+    box.innerHTML = '';
+    box.appendChild(wrap);
   }
 
   function renderDeleted(keys) {
@@ -507,7 +541,7 @@ var require_admin_html = __commonJS({
     $('defaultCustom').style.display = dp ? 'none' : 'inline-block';
     if (!dp) $('defaultCustom').value = data.defaultRatio;
     $('subUrlLine').innerHTML = '\u6B64\u6E90\u8BA2\u9605\u5730\u5740\uFF1A<span class="suburl">' + esc(location.protocol + '//' + location.host + '/s/' + data.id) + '</span>';
-    renderPy(data.pySite);
+    renderPyList(data.pySites);
     renderDeleted(data.deletedKeys);
     data.sites.forEach(function (site, idx) {
       var tr = document.createElement('tr');
@@ -532,7 +566,12 @@ var require_admin_html = __commonJS({
       var btn = document.createElement('button'); btn.className = 'danger mini';
       if (site.isPy) {
         btn.textContent = '\u79FB\u9664';
-        btn.addEventListener('click', removePy);
+        var pyItem = (data.pySites || []).find(function (p) { return p.url === site.api; });
+        if (pyItem) {
+          (function (fn) { btn.addEventListener('click', function () { removePy(fn); }); })(pyItem.fileName);
+        } else {
+          btn.disabled = true;
+        }
       } else {
         btn.textContent = '\u5220\u9664';
         (function (id) { btn.addEventListener('click', function () { changeSiteDeleted(id, true); }); })(site.id);
@@ -575,7 +614,7 @@ var require_admin_html = __commonJS({
         $('srcName').value = src.name || '';
         $('srcUrl').value = src.originUrl || '';
         $('subUrlLine').innerHTML = '\u6B64\u6E90\u8BA2\u9605\u5730\u5740\uFF1A<span class="suburl">' + esc(location.protocol + '//' + location.host + '/s/' + src.id) + '</span>';
-        renderPy(null);
+        renderPyList([]);
         renderDeleted([]);
       }
       status('\u52A0\u8F7D\u7AD9\u70B9\u5931\u8D25\uFF1A' + e.message + '\uFF08\u8BF7\u8865\u5145\u8BA2\u9605\u5730\u5740\u6216\u5220\u9664\u6B64\u6E90\uFF09', true);
@@ -669,20 +708,22 @@ var require_admin_html = __commonJS({
       });
       var res = await r.json();
       if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
-      $('pyFile').value = '';
+      $('pyFile').value = ''; $('pyName').value = ''; $('pyKey').value = '';
       await selectSource(activeId);
       status('PY \u811A\u672C\u5DF2\u6CE8\u5165\u5E76\u7F6E\u9876\uFF1A' + res.pySite.name);
     } catch (e) { status('\u4E0A\u4F20\u5931\u8D25\uFF1A' + e.message, true); }
   }
 
-  async function removePy() {
-    if (!confirm('\u786E\u5B9A\u79FB\u9664\u5F53\u524D PY \u7AD9\u70B9\u53CA\u811A\u672C\u6587\u4EF6\uFF1F')) return;
+  async function removePy(fileName) {
+    if (!fileName) { status('\u672A\u627E\u5230\u5BF9\u5E94\u811A\u672C\u6587\u4EF6', true); return; }
+    if (!confirm('\u786E\u5B9A\u79FB\u9664 PY \u7AD9\u70B9\u300C' + fileName + '\u300D\u53CA\u811A\u672C\u6587\u4EF6\uFF1F')) return;
     try {
-      var r = await fetch('/api/scripts?source=' + encodeURIComponent(activeId), { method: 'DELETE' });
+      var r = await fetch('/api/scripts?source=' + encodeURIComponent(activeId) +
+        '&file=' + encodeURIComponent(fileName), { method: 'DELETE' });
       var res = await r.json();
       if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
       await selectSource(activeId);
-      status('\u5DF2\u79FB\u9664 PY \u7AD9\u70B9');
+      status('\u5DF2\u79FB\u9664 PY \u811A\u672C\uFF1A' + fileName);
     } catch (e) { status('\u79FB\u9664\u5931\u8D25\uFF1A' + e.message, true); }
   }
 
@@ -758,7 +799,6 @@ var require_admin_html = __commonJS({
   $('addConfirm').addEventListener('click', addSource);
   $('deleteBtn').addEventListener('click', deleteSource);
   $('pyUploadBtn').addEventListener('click', uploadPy);
-  $('pyRemoveBtn').addEventListener('click', removePy);
   $('restoreAllBtn').addEventListener('click', restoreAllSites);
   $('resetOrderBtn').addEventListener('click', resetOrder);
   document.querySelectorAll('.bulk[data-bulk]').forEach(function (btn) {
@@ -799,6 +839,7 @@ var {
   baseUrl,
   pySiteApi,
   publicPySite,
+  publicPySites,
   buildPySite,
   applySiteChanges,
   injectStyle,
@@ -843,7 +884,8 @@ async function loadConfig(env) {
     ratioByName: JSON.parse(row.ratio_by_name || "[]"),
     deletedKeys: JSON.parse(row.deleted_keys || "[]"),
     siteOrder: JSON.parse(row.site_order || "[]"),
-    pySite: row.py_site ? JSON.parse(row.py_site) : null
+    pySite: row.py_site ? JSON.parse(row.py_site) : null,
+    pySites: JSON.parse(row.py_sites || "[]")
   }));
   return normalizeConfig({
     styleType: settings.styleType || "rect",
@@ -852,30 +894,44 @@ async function loadConfig(env) {
   });
 }
 __name(loadConfig, "loadConfig");
+async function withPySitesColumn(env, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!/(no such column:\s*py_sites|has no column named py_sites)/i.test(String(e && e.message))) throw e;
+    await env.DB.prepare("ALTER TABLE sources ADD COLUMN py_sites TEXT NOT NULL DEFAULT '[]'").run();
+    return await fn();
+  }
+}
+__name(withPySitesColumn, "withPySitesColumn");
 async function saveConfig(cfg, env) {
-  const stmts = [
-    env.DB.prepare("DELETE FROM sources"),
-    env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('styleType', ?)").bind(cfg.styleType || "rect"),
-    env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('userAgent', ?)").bind(cfg.userAgent || "")
-  ];
-  cfg.sources.forEach((s, i) => {
-    stmts.push(env.DB.prepare(
-      `INSERT INTO sources (id, name, origin_url, default_ratio, ratio_by_key, ratio_by_name, deleted_keys, site_order, py_site, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      s.id,
-      s.name,
-      s.originUrl || "",
-      Number(s.defaultRatio) || 1.33,
-      JSON.stringify(s.ratioByKey || {}),
-      JSON.stringify(s.ratioByName || []),
-      JSON.stringify(s.deletedKeys || []),
-      JSON.stringify(s.siteOrder || []),
-      s.pySite ? JSON.stringify(s.pySite) : null,
-      i
-    ));
-  });
-  await env.DB.batch(stmts);
+  const buildStmts = /* @__PURE__ */ __name(() => {
+    const stmts = [
+      env.DB.prepare("DELETE FROM sources"),
+      env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('styleType', ?)").bind(cfg.styleType || "rect"),
+      env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('userAgent', ?)").bind(cfg.userAgent || "")
+    ];
+    cfg.sources.forEach((s, i) => {
+      stmts.push(env.DB.prepare(
+        `INSERT INTO sources (id, name, origin_url, default_ratio, ratio_by_key, ratio_by_name, deleted_keys, site_order, py_site, py_sites, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        s.id,
+        s.name,
+        s.originUrl || "",
+        Number(s.defaultRatio) || 1.33,
+        JSON.stringify(s.ratioByKey || {}),
+        JSON.stringify(s.ratioByName || []),
+        JSON.stringify(s.deletedKeys || []),
+        JSON.stringify(s.siteOrder || []),
+        s.pySite ? JSON.stringify(s.pySite) : null,
+        JSON.stringify(s.pySites || []),
+        i
+      ));
+    });
+    return stmts;
+  }, "buildStmts");
+  await withPySitesColumn(env, () => env.DB.batch(buildStmts()));
 }
 __name(saveConfig, "saveConfig");
 async function withScriptsTable(env, fn) {
@@ -1005,7 +1061,7 @@ var index_default = {
         };
         const idx = cfg.sources.findIndex((s) => s.id === id);
         if (idx >= 0) cfg.sources[idx] = { ...cfg.sources[idx], ...src2 };
-        else cfg.sources.push({ ...src2, deletedKeys: [], pySite: null, siteOrder: [] });
+        else cfg.sources.push({ ...src2, deletedKeys: [], pySite: null, pySites: [], siteOrder: [] });
         await saveConfig(cfg, env);
         return json({ ok: true, id, sources: cfg.sources.map(publicSource) });
       }
@@ -1062,39 +1118,58 @@ var index_default = {
           return json({ ok: false, error: e.message }, 413);
         }
         if (!buf.length) return json({ ok: false, error: "\u811A\u672C\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A" }, 400);
-        await putScript(env, src2.id, fileName, buf);
-        if (src2.pySite && src2.pySite.fileName && src2.pySite.fileName !== fileName) {
-          await deleteScript(env, src2.id, src2.pySite.fileName);
-          const oldPyId = "key:" + src2.pySite.key;
-          src2.siteOrder = (src2.siteOrder || []).filter((id) => id !== oldPyId);
-        }
         const customName = safeDecode(request.headers.get("x-site-name") || "").trim();
         const customKey = safeDecode(request.headers.get("x-site-key") || "").trim();
-        src2.pySite = {
+        const pyList = Array.isArray(src2.pySites) ? src2.pySites : src2.pySite ? [src2.pySite] : [];
+        const existingIdx = pyList.findIndex((p) => p && safeFileName(p.fileName) === fileName);
+        const existing = existingIdx >= 0 ? pyList[existingIdx] : null;
+        const key = customKey || existing && existing.key || "py_" + stem;
+        if (pyList.some((p, i) => i !== existingIdx && p && p.key === key)) {
+          return json({ ok: false, error: "\u7AD9\u70B9 KEY\u300C" + key + "\u300D\u5DF2\u5B58\u5728\uFF0C\u8BF7\u66F4\u6362" }, 400);
+        }
+        await putScript(env, src2.id, fileName, buf);
+        const pySite = {
           sourceId: src2.id,
           fileName,
-          name: customName || stem,
-          key: customKey || "py_" + stem,
+          name: customName || existing && existing.name || stem,
+          key,
           searchable: 1,
           quickSearch: 1,
           filterable: 1
         };
-        const pyId = "key:" + src2.pySite.key;
+        if (existingIdx >= 0) pyList[existingIdx] = pySite;
+        else pyList.push(pySite);
+        src2.pySites = pyList;
+        src2.pySite = pySite;
+        if (existing && existing.key && existing.key !== key) {
+          src2.siteOrder = (src2.siteOrder || []).filter((id) => id !== "key:" + existing.key);
+        }
+        const pyId = "key:" + pySite.key;
         src2.siteOrder = [pyId, ...(src2.siteOrder || []).filter((id) => id !== pyId)];
         await saveConfig(cfg, env);
-        return json({ ok: true, pySite: publicPySite(src2.pySite, base) });
+        return json({ ok: true, pySite: publicPySite(pySite, base), pySites: publicPySites(src2.pySites, base) });
       }
       if (pathname === "/api/scripts" && method === "DELETE") {
         const src2 = findSource(cfg, url.searchParams.get("source"));
         if (!src2) return json({ ok: false, error: "\u672A\u627E\u5230\u6307\u5B9A\u6E90" }, 400);
-        if (src2.pySite) {
-          await deleteScript(env, src2.id, src2.pySite.fileName);
-          const pyId = "key:" + src2.pySite.key;
-          src2.siteOrder = (src2.siteOrder || []).filter((id) => id !== pyId);
+        const fileName = safeDecode(url.searchParams.get("file") || url.searchParams.get("fileName") || "");
+        const pyList = Array.isArray(src2.pySites) ? src2.pySites : src2.pySite ? [src2.pySite] : [];
+        if (fileName) {
+          const target = pyList.find((p) => p && safeFileName(p.fileName) === safeFileName(fileName));
+          if (!target) return json({ ok: false, error: "\u672A\u627E\u5230\u8BE5 PY \u811A\u672C" }, 404);
+          await deleteScript(env, src2.id, target.fileName);
+          src2.siteOrder = (src2.siteOrder || []).filter((id) => id !== "key:" + target.key);
+          src2.pySites = pyList.filter((p) => p !== target);
+        } else {
+          for (const p of pyList) {
+            await deleteScript(env, src2.id, p.fileName);
+            src2.siteOrder = (src2.siteOrder || []).filter((id) => id !== "key:" + p.key);
+          }
+          src2.pySites = [];
         }
-        src2.pySite = null;
+        src2.pySite = src2.pySites.length ? src2.pySites[src2.pySites.length - 1] : null;
         await saveConfig(cfg, env);
-        return json({ ok: true });
+        return json({ ok: true, pySites: publicPySites(src2.pySites, base) });
       }
       if (pathname === "/api/sites" && method === "GET") {
         const src2 = getSource(cfg, url.searchParams.get("source"));
@@ -1103,15 +1178,18 @@ var index_default = {
         try {
           const data = await fetchSubscription(src2.originUrl, request, cfg);
           const sites = applySiteChanges(data, src2, base);
+          const pySites = publicPySites(src2.pySites, base);
+          const pyApiSet = new Set(pySites.map((p) => p.url));
           return json({
             id: src2.id,
             name: src2.name,
             originUrl: src2.originUrl,
             defaultRatio: src2.defaultRatio,
-            sites: sites.map((s) => siteView(s, src2, !!(src2.pySite && s.api === pySiteApi(src2.pySite, base)))),
+            sites: sites.map((s) => siteView(s, src2, pyApiSet.has(s.api))),
             deletedKeys: src2.deletedKeys,
             siteOrder: src2.siteOrder,
-            pySite: publicPySite(src2.pySite, base)
+            pySite: publicPySite(src2.pySite, base),
+            pySites
           });
         } catch (e) {
           return json({ error: "\u62C9\u53D6\u539F\u59CB\u8BA2\u9605\u5931\u8D25\uFF1A" + e.message }, 502);
