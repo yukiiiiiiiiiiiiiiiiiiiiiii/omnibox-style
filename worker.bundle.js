@@ -58,6 +58,7 @@ var require_core = __commonJS({
         if (!Array.isArray(s.ratioByName)) s.ratioByName = [];
         if (!Array.isArray(s.deletedKeys)) s.deletedKeys = [];
         if (!Array.isArray(s.siteOrder)) s.siteOrder = [];
+        if (!Array.isArray(s.slideKeys)) s.slideKeys = [];
         if (s.pySite && typeof s.pySite === "object" && s.pySite.fileName) {
           if (!s.pySite.sourceId) s.pySite.sourceId = s.id;
         } else {
@@ -120,6 +121,11 @@ var require_core = __commonJS({
       return "";
     }
     __name(siteId2, "siteId");
+    function isSlideSite(site, src) {
+      const id = siteId2(site);
+      return !!id && Array.isArray(src && src.slideKeys) && src.slideKeys.includes(id);
+    }
+    __name(isSlideSite, "isSlideSite");
     function getSitesArray2(data) {
       if (!data || typeof data !== "object") return null;
       if (Array.isArray(data.sites)) return data.sites;
@@ -236,7 +242,10 @@ var require_core = __commonJS({
     __name(applySiteChanges2, "applySiteChanges");
     function injectStyle2(data, src, styleType, base) {
       const sites = applySiteChanges2(data, src, base);
-      sites.forEach((s) => applyStyle(s, src, styleType));
+      sites.forEach((s) => {
+        applyStyle(s, src, styleType);
+        if (isSlideSite(s, src)) s.slide = true;
+      });
       return data;
     }
     __name(injectStyle2, "injectStyle");
@@ -247,6 +256,7 @@ var require_core = __commonJS({
         name: site.name || "",
         api: site.api || "",
         isPy: !!isPy,
+        isSlide: isSlideSite(site, src),
         ...ratioInfo(site, src)
       };
     }
@@ -273,6 +283,7 @@ var require_core = __commonJS({
       ratioInfo,
       applyStyle,
       siteId: siteId2,
+      isSlideSite,
       getSitesArray: getSitesArray2,
       allSites,
       safeDecode: safeDecode2,
@@ -359,7 +370,7 @@ var require_admin_html = __commonJS({
 <body>
 <div class="wrap">
   <h1>JSON\u5F71\u89C6\u6E90WEB\u7BA1\u7406\u7CFB\u7EDF</h1>
-  <p class="sub">\u591A\u6E90\u7BA1\u7406\uFF1A\u8BBE\u7F6E\u5404\u7AD9\u70B9\u6D77\u62A5\u6BD4\u4F8B\u3001\u4E0A\u4F20\u672C\u5730 PY \u811A\u672C\u7F6E\u9876\u6CE8\u5165\u3001\u5220\u9664/\u6062\u590D\u539F\u59CB JSON \u7AD9\u70B9\uFF0C\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548</p>
+  <p class="sub">\u591A\u6E90\u7BA1\u7406\uFF1A\u8BBE\u7F6E\u5404\u7AD9\u70B9\u6D77\u62A5\u6BD4\u4F8B\u4E0E\u5E38\u89C4/\u6ED1\u52A8\u6A21\u5F0F\u3001\u4E0A\u4F20\u672C\u5730 PY \u811A\u672C\u7F6E\u9876\u6CE8\u5165\u3001\u5220\u9664/\u6062\u590D\u539F\u59CB JSON \u7AD9\u70B9\uFF0C\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548</p>
 
   <div class="card">
     <div class="tabs" id="tabs"></div>
@@ -409,7 +420,7 @@ var require_admin_html = __commonJS({
 
     <table style="margin-top:14px">
       <thead>
-        <tr><th style="width:21%">\u7AD9\u70B9</th><th style="width:18%">KEY</th><th style="width:29%">\u6D77\u62A5\u6BD4\u4F8B</th><th style="width:11%">\u5F53\u524D\u6765\u6E90</th><th style="width:11%">\u6392\u5E8F</th><th style="width:10%">\u64CD\u4F5C</th></tr>
+        <tr><th style="width:19%">\u7AD9\u70B9</th><th style="width:16%">KEY</th><th style="width:25%">\u6D77\u62A5\u6BD4\u4F8B</th><th style="width:10%">\u663E\u793A\u6A21\u5F0F</th><th style="width:10%">\u5F53\u524D\u6765\u6E90</th><th style="width:10%">\u6392\u5E8F</th><th style="width:10%">\u64CD\u4F5C</th></tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
@@ -417,6 +428,8 @@ var require_admin_html = __commonJS({
       <button class="bulk" data-bulk="1.33">\u5168\u90E8\u6A2A\u7248 4:3</button>
       <button class="bulk" data-bulk="0.75">\u5168\u90E8\u7AD6\u7248 3:4</button>
       <button class="bulk" data-bulk="follow">\u5168\u90E8\u8DDF\u968F\u9ED8\u8BA4</button>
+      <button class="bulk" id="allNormalBtn">\u5168\u90E8\u5E38\u89C4</button>
+      <button class="bulk" id="allSlideBtn">\u5168\u90E8\u6ED1\u52A8</button>
       <button class="bulk" id="resetOrderBtn">\u6062\u590D\u9ED8\u8BA4\u6392\u5E8F</button>
       <button class="primary" id="saveBtn" style="margin-left:auto">\u4FDD\u5B58\u8BBE\u7F6E</button>
       <button class="danger" id="deleteBtn">\u5220\u9664\u6B64\u6E90</button>
@@ -432,7 +445,8 @@ var require_admin_html = __commonJS({
       \u6765\u6E90\uFF1A<span class="tag key">\u5355\u72EC\u8BBE\u7F6E</span> \u8BE5\u7AD9\u70B9\u5DF2\u5355\u72EC\u6307\u5B9A \xB7
       <span class="tag name">\u540D\u79F0\u89C4\u5219</span> \u7531 config.json \u7684 ratioByName \u5339\u914D \xB7
       <span class="tag py">PY \u6CE8\u5165</span> \u7531\u672C\u5730\u811A\u672C\u7F6E\u9876\u6CE8\u5165 \xB7
-      <span class="tag">\u9ED8\u8BA4</span> \u4F7F\u7528\u9ED8\u8BA4\u6BD4\u4F8B\u3002\u201C\u8DDF\u968F\u9ED8\u8BA4/\u89C4\u5219\u201D\u8868\u793A\u79FB\u9664\u8BE5\u7AD9\u70B9\u7684\u5355\u72EC\u8BBE\u7F6E\u3002
+      <span class="tag">\u9ED8\u8BA4</span> \u4F7F\u7528\u9ED8\u8BA4\u6BD4\u4F8B\u3002\u201C\u8DDF\u968F\u9ED8\u8BA4/\u89C4\u5219\u201D\u8868\u793A\u79FB\u9664\u8BE5\u7AD9\u70B9\u7684\u5355\u72EC\u8BBE\u7F6E\u3002<br>
+      \u663E\u793A\u6A21\u5F0F\uFF1A<strong>\u5E38\u89C4</strong> \u4E0D\u6539\u52A8\u6E90 JSON \u4E2D\u8BE5\u7AD9\u70B9\uFF1B<strong>\u6ED1\u52A8</strong> \u4E3A\u8BE5\u7AD9\u70B9\u6DFB\u52A0 <code>"slide": true</code> \u5B57\u6BB5\u3002
     </p>
   </div>
 </div>
@@ -495,6 +509,19 @@ var require_admin_html = __commonJS({
     return td;
   }
 
+  function makeModeSelect(site) {
+    var td = document.createElement('td');
+    var sel = document.createElement('select'); sel.className = 'mode-select';
+    var normal = document.createElement('option'); normal.value = 'normal'; normal.textContent = '\u5E38\u89C4'; sel.appendChild(normal);
+    var slide = document.createElement('option'); slide.value = 'slide'; slide.textContent = '\u6ED1\u52A8'; sel.appendChild(slide);
+    sel.value = site.isSlide ? 'slide' : 'normal';
+    sel.addEventListener('change', function () {
+      changeSiteMode(site.id, sel.value === 'slide');
+    });
+    td.appendChild(sel);
+    return td;
+  }
+
   function renderPyList(list) {
     var box = $('pyCurrent');
     var items = Array.isArray(list) ? list : [];
@@ -549,6 +576,7 @@ var require_admin_html = __commonJS({
       var tdName = document.createElement('td'); tdName.textContent = site.name || '(\u672A\u547D\u540D)'; tr.appendChild(tdName);
       var tdKey = document.createElement('td'); tdKey.textContent = site.key || '-'; tdKey.className = 'muted'; tr.appendChild(tdKey);
       tr.appendChild(makeRatioSelect(site));
+      tr.appendChild(makeModeSelect(site));
       var tdSrc = document.createElement('td');
       var tag = document.createElement('span');
       tag.className = 'tag' + (site.isPy ? ' py' : site.source === 'key' ? ' key' : site.source === 'name' ? ' name' : '');
@@ -762,6 +790,34 @@ var require_admin_html = __commonJS({
     } catch (e) { status('\u6062\u590D\u6392\u5E8F\u5931\u8D25\uFF1A' + e.message, true); }
   }
 
+  async function saveSlideKeys(payload) {
+    var r = await fetch('/api/sites/slide?source=' + encodeURIComponent(activeId), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var res = await r.json();
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+  }
+
+  async function changeSiteMode(siteId, slide) {
+    status('\u4FDD\u5B58\u663E\u793A\u6A21\u5F0F\u4E2D\u2026');
+    try {
+      await saveSlideKeys({ siteId: siteId, slide: slide });
+      await selectSource(activeId);
+      status(slide ? '\u5DF2\u8BBE\u4E3A\u6ED1\u52A8\u6A21\u5F0F\uFF08\u6DFB\u52A0 "slide": true\uFF09' : '\u5DF2\u8BBE\u4E3A\u5E38\u89C4\u6A21\u5F0F\uFF08\u4E0D\u6DFB\u52A0 slide \u5B57\u6BB5\uFF09');
+    } catch (e) { status('\u663E\u793A\u6A21\u5F0F\u4FDD\u5B58\u5931\u8D25\uFF1A' + e.message, true); }
+  }
+
+  async function setAllSlide(slide) {
+    var ids = Array.prototype.map.call(document.querySelectorAll('#rows tr'), function (tr) { return tr.dataset.siteId; });
+    status('\u6279\u91CF\u8BBE\u7F6E\u663E\u793A\u6A21\u5F0F\u4E2D\u2026');
+    try {
+      await saveSlideKeys({ slideKeys: slide ? ids : [] });
+      await selectSource(activeId);
+      status(slide ? '\u5DF2\u5168\u90E8\u8BBE\u4E3A\u6ED1\u52A8\u6A21\u5F0F' : '\u5DF2\u5168\u90E8\u8BBE\u4E3A\u5E38\u89C4\u6A21\u5F0F');
+    } catch (e) { status('\u6279\u91CF\u8BBE\u7F6E\u5931\u8D25\uFF1A' + e.message, true); }
+  }
+
   async function changeSiteDeleted(siteId, deleted) {
     if (deleted && !confirm('\u786E\u5B9A\u4ECE\u8BA2\u9605\u4E2D\u5220\u9664\u7AD9\u70B9\u300C' + siteId + '\u300D\uFF1F\u53EF\u968F\u65F6\u6062\u590D\u3002')) return;
     status(deleted ? '\u5220\u9664\u4E2D\u2026' : '\u6062\u590D\u4E2D\u2026');
@@ -801,6 +857,8 @@ var require_admin_html = __commonJS({
   $('pyUploadBtn').addEventListener('click', uploadPy);
   $('restoreAllBtn').addEventListener('click', restoreAllSites);
   $('resetOrderBtn').addEventListener('click', resetOrder);
+  $('allNormalBtn').addEventListener('click', function () { setAllSlide(false); });
+  $('allSlideBtn').addEventListener('click', function () { setAllSlide(true); });
   document.querySelectorAll('.bulk[data-bulk]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var v = this.getAttribute('data-bulk');
@@ -883,6 +941,7 @@ async function loadConfig(env) {
     ratioByKey: JSON.parse(row.ratio_by_key || "{}"),
     ratioByName: JSON.parse(row.ratio_by_name || "[]"),
     deletedKeys: JSON.parse(row.deleted_keys || "[]"),
+    slideKeys: JSON.parse(row.slide_keys || "[]"),
     siteOrder: JSON.parse(row.site_order || "[]"),
     pySite: row.py_site ? JSON.parse(row.py_site) : null,
     pySites: JSON.parse(row.py_sites || "[]")
@@ -894,16 +953,32 @@ async function loadConfig(env) {
   });
 }
 __name(loadConfig, "loadConfig");
-async function withPySitesColumn(env, fn) {
-  try {
-    return await fn();
-  } catch (e) {
-    if (!/(no such column:\s*py_sites|has no column named py_sites)/i.test(String(e && e.message))) throw e;
-    await env.DB.prepare("ALTER TABLE sources ADD COLUMN py_sites TEXT NOT NULL DEFAULT '[]'").run();
-    return await fn();
+async function withSourceColumns(env, fn) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const msg = String(e && e.message);
+      if (/no such column:\s*py_sites|has no column named py_sites/i.test(msg)) {
+        try {
+          await env.DB.prepare("ALTER TABLE sources ADD COLUMN py_sites TEXT NOT NULL DEFAULT '[]'").run();
+        } catch (_) {
+        }
+        continue;
+      }
+      if (/no such column:\s*slide_keys|has no column named slide_keys/i.test(msg)) {
+        try {
+          await env.DB.prepare("ALTER TABLE sources ADD COLUMN slide_keys TEXT NOT NULL DEFAULT '[]'").run();
+        } catch (_) {
+        }
+        continue;
+      }
+      throw e;
+    }
   }
+  return await fn();
 }
-__name(withPySitesColumn, "withPySitesColumn");
+__name(withSourceColumns, "withSourceColumns");
 async function saveConfig(cfg, env) {
   const buildStmts = /* @__PURE__ */ __name(() => {
     const stmts = [
@@ -913,8 +988,8 @@ async function saveConfig(cfg, env) {
     ];
     cfg.sources.forEach((s, i) => {
       stmts.push(env.DB.prepare(
-        `INSERT INTO sources (id, name, origin_url, default_ratio, ratio_by_key, ratio_by_name, deleted_keys, site_order, py_site, py_sites, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO sources (id, name, origin_url, default_ratio, ratio_by_key, ratio_by_name, deleted_keys, slide_keys, site_order, py_site, py_sites, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         s.id,
         s.name,
@@ -923,6 +998,7 @@ async function saveConfig(cfg, env) {
         JSON.stringify(s.ratioByKey || {}),
         JSON.stringify(s.ratioByName || []),
         JSON.stringify(s.deletedKeys || []),
+        JSON.stringify(s.slideKeys || []),
         JSON.stringify(s.siteOrder || []),
         s.pySite ? JSON.stringify(s.pySite) : null,
         JSON.stringify(s.pySites || []),
@@ -931,7 +1007,7 @@ async function saveConfig(cfg, env) {
     });
     return stmts;
   }, "buildStmts");
-  await withPySitesColumn(env, () => env.DB.batch(buildStmts()));
+  await withSourceColumns(env, () => env.DB.batch(buildStmts()));
 }
 __name(saveConfig, "saveConfig");
 async function withScriptsTable(env, fn) {
@@ -1061,7 +1137,7 @@ var index_default = {
         };
         const idx = cfg.sources.findIndex((s) => s.id === id);
         if (idx >= 0) cfg.sources[idx] = { ...cfg.sources[idx], ...src2 };
-        else cfg.sources.push({ ...src2, deletedKeys: [], pySite: null, pySites: [], siteOrder: [] });
+        else cfg.sources.push({ ...src2, deletedKeys: [], pySite: null, pySites: [], siteOrder: [], slideKeys: [] });
         await saveConfig(cfg, env);
         return json({ ok: true, id, sources: cfg.sources.map(publicSource) });
       }
@@ -1086,6 +1162,27 @@ var index_default = {
         }
         await saveConfig(cfg, env);
         return json({ ok: true, siteOrder: src2.siteOrder });
+      }
+      if (pathname === "/api/sites/slide" && method === "POST") {
+        const src2 = findSource(cfg, url.searchParams.get("source") || url.searchParams.get("id"));
+        if (!src2) return json({ ok: false, error: "\u672A\u627E\u5230\u6307\u5B9A\u6E90" }, 400);
+        const body = JSON.parse(await readTextBody(request));
+        const set = new Set(src2.slideKeys || []);
+        if (Array.isArray(body.slideKeys)) {
+          set.clear();
+          body.slideKeys.forEach((x) => {
+            const v = String(x || "").trim();
+            if (v) set.add(v);
+          });
+        } else {
+          const sid = String(body.siteId || "").trim();
+          if (!sid) return json({ ok: false, error: "\u7F3A\u5C11 siteId" }, 400);
+          if (body.slide === false) set.delete(sid);
+          else set.add(sid);
+        }
+        src2.slideKeys = Array.from(set);
+        await saveConfig(cfg, env);
+        return json({ ok: true, slideKeys: src2.slideKeys });
       }
       if (pathname === "/api/sites" && method === "POST") {
         const src2 = findSource(cfg, url.searchParams.get("source") || url.searchParams.get("id"));
@@ -1187,6 +1284,7 @@ var index_default = {
             defaultRatio: src2.defaultRatio,
             sites: sites.map((s) => siteView(s, src2, pyApiSet.has(s.api))),
             deletedKeys: src2.deletedKeys,
+            slideKeys: src2.slideKeys,
             siteOrder: src2.siteOrder,
             pySite: publicPySite(src2.pySite, base),
             pySites
@@ -1220,3 +1318,4 @@ var index_default = {
 export {
   index_default as default
 };
+/

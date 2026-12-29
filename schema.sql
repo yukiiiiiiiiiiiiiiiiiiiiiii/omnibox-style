@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS sources (
   ratio_by_key TEXT NOT NULL DEFAULT '{}',
   ratio_by_name TEXT NOT NULL DEFAULT '[]',
   deleted_keys TEXT NOT NULL DEFAULT '[]',
+  slide_keys TEXT NOT NULL DEFAULT '[]',
   site_order TEXT NOT NULL DEFAULT '[]',
   py_site TEXT,
   py_sites TEXT NOT NULL DEFAULT '[]',
