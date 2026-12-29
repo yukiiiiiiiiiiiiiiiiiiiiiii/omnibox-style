@@ -13,6 +13,7 @@
  *   GET    /api/sites?source=ID      某源的站点 + 比例 + 已删除列表 + py 站点信息
  *   POST   /api/sites?source=ID      删除/恢复站点（body: {siteId, deleted} 或 {restoreAll:true}）
  *   POST   /api/sites/order?source=ID 调整站点排序（body: {order:[siteId,...]} 或 {reset:true}）
+ *   POST   /api/sites/slide?source=ID 设置站点常规/滑动（body: {siteId, slide} 或 {slideKeys:[...]}）
  *   POST   /api/sources              新增/更新源（带 id 更新，不带 id 新增）
  *   DELETE /api/sources?source=ID    删除源
  *   PUT    /api/scripts?source=ID    上传本地 .py 脚本并置顶注入站点
@@ -178,7 +179,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { sources: cfg.sources.map(publicSource) });
     }
 
-    // 新增 / 更新源（保留 deletedKeys / pySite / siteOrder）
+    // 新增 / 更新源（保留 deletedKeys / pySite / siteOrder / slideKeys）
     if (pathname === '/api/sources' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req));
@@ -197,7 +198,7 @@ const server = http.createServer(async (req, res) => {
         };
         const idx = cfg.sources.findIndex(s => s.id === id);
         if (idx >= 0) cfg.sources[idx] = { ...cfg.sources[idx], ...src };
-        else cfg.sources.push({ ...src, deletedKeys: [], pySite: null, pySites: [], siteOrder: [] });
+        else cfg.sources.push({ ...src, deletedKeys: [], pySite: null, pySites: [], siteOrder: [], slideKeys: [] });
         saveConfig(cfg);
         return sendJson(res, 200, { ok: true, id, sources: cfg.sources.map(publicSource) });
       } catch (e) {
@@ -235,6 +236,30 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, siteOrder: src.siteOrder });
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: '排序失败：' + e.message });
+      }
+    }
+
+    // 设置某源站点的常规 / 滑动模式（滑动站点输出 "slide": true）
+    if (pathname === '/api/sites/slide' && req.method === 'POST') {
+      const src = findSource(cfg, url.searchParams.get('source') || url.searchParams.get('id'));
+      if (!src) return sendJson(res, 400, { ok: false, error: '未找到指定源' });
+      try {
+        const body = JSON.parse(await readBody(req));
+        const set = new Set(src.slideKeys || []);
+        if (Array.isArray(body.slideKeys)) {
+          set.clear();
+          body.slideKeys.forEach(x => { const v = String(x || '').trim(); if (v) set.add(v); });
+        } else {
+          const sid = String(body.siteId || '').trim();
+          if (!sid) return sendJson(res, 400, { ok: false, error: '缺少 siteId' });
+          if (body.slide === false) set.delete(sid);
+          else set.add(sid);
+        }
+        src.slideKeys = Array.from(set);
+        saveConfig(cfg);
+        return sendJson(res, 200, { ok: true, slideKeys: src.slideKeys });
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: '操作失败：' + e.message });
       }
     }
 
@@ -358,6 +383,7 @@ const server = http.createServer(async (req, res) => {
           id: src.id, name: src.name, originUrl: src.originUrl, defaultRatio: src.defaultRatio,
           sites: sites.map(s => siteView(s, src, pyApiSet.has(s.api))),
           deletedKeys: src.deletedKeys,
+          slideKeys: src.slideKeys,
           siteOrder: src.siteOrder,
           pySite: publicPySite(src.pySite, base),
           pySites: pySites,

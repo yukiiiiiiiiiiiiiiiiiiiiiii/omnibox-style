@@ -60,7 +60,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <body>
 <div class="wrap">
   <h1>JSON影视源WEB管理系统</h1>
-  <p class="sub">多源管理：设置各站点海报比例、上传本地 PY 脚本置顶注入、删除/恢复原始 JSON 站点，保存后立即生效</p>
+  <p class="sub">多源管理：设置各站点海报比例与常规/滑动模式、上传本地 PY 脚本置顶注入、删除/恢复原始 JSON 站点，保存后立即生效</p>
 
   <div class="card">
     <div class="tabs" id="tabs"></div>
@@ -110,7 +110,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 
     <table style="margin-top:14px">
       <thead>
-        <tr><th style="width:21%">站点</th><th style="width:18%">KEY</th><th style="width:29%">海报比例</th><th style="width:11%">当前来源</th><th style="width:11%">排序</th><th style="width:10%">操作</th></tr>
+        <tr><th style="width:19%">站点</th><th style="width:16%">KEY</th><th style="width:25%">海报比例</th><th style="width:10%">显示模式</th><th style="width:10%">当前来源</th><th style="width:10%">排序</th><th style="width:10%">操作</th></tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
@@ -118,6 +118,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
       <button class="bulk" data-bulk="1.33">全部横版 4:3</button>
       <button class="bulk" data-bulk="0.75">全部竖版 3:4</button>
       <button class="bulk" data-bulk="follow">全部跟随默认</button>
+      <button class="bulk" id="allNormalBtn">全部常规</button>
+      <button class="bulk" id="allSlideBtn">全部滑动</button>
       <button class="bulk" id="resetOrderBtn">恢复默认排序</button>
       <button class="primary" id="saveBtn" style="margin-left:auto">保存设置</button>
       <button class="danger" id="deleteBtn">删除此源</button>
@@ -133,7 +135,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
       来源：<span class="tag key">单独设置</span> 该站点已单独指定 ·
       <span class="tag name">名称规则</span> 由 config.json 的 ratioByName 匹配 ·
       <span class="tag py">PY 注入</span> 由本地脚本置顶注入 ·
-      <span class="tag">默认</span> 使用默认比例。“跟随默认/规则”表示移除该站点的单独设置。
+      <span class="tag">默认</span> 使用默认比例。“跟随默认/规则”表示移除该站点的单独设置。<br>
+      显示模式：<strong>常规</strong> 不改动源 JSON 中该站点；<strong>滑动</strong> 为该站点添加 <code>"slide": true</code> 字段。
     </p>
   </div>
 </div>
@@ -196,6 +199,19 @@ const ADMIN_HTML = `<!DOCTYPE html>
     return td;
   }
 
+  function makeModeSelect(site) {
+    var td = document.createElement('td');
+    var sel = document.createElement('select'); sel.className = 'mode-select';
+    var normal = document.createElement('option'); normal.value = 'normal'; normal.textContent = '常规'; sel.appendChild(normal);
+    var slide = document.createElement('option'); slide.value = 'slide'; slide.textContent = '滑动'; sel.appendChild(slide);
+    sel.value = site.isSlide ? 'slide' : 'normal';
+    sel.addEventListener('change', function () {
+      changeSiteMode(site.id, sel.value === 'slide');
+    });
+    td.appendChild(sel);
+    return td;
+  }
+
   function renderPyList(list) {
     var box = $('pyCurrent');
     var items = Array.isArray(list) ? list : [];
@@ -250,6 +266,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
       var tdName = document.createElement('td'); tdName.textContent = site.name || '(未命名)'; tr.appendChild(tdName);
       var tdKey = document.createElement('td'); tdKey.textContent = site.key || '-'; tdKey.className = 'muted'; tr.appendChild(tdKey);
       tr.appendChild(makeRatioSelect(site));
+      tr.appendChild(makeModeSelect(site));
       var tdSrc = document.createElement('td');
       var tag = document.createElement('span');
       tag.className = 'tag' + (site.isPy ? ' py' : site.source === 'key' ? ' key' : site.source === 'name' ? ' name' : '');
@@ -463,6 +480,34 @@ const ADMIN_HTML = `<!DOCTYPE html>
     } catch (e) { status('恢复排序失败：' + e.message, true); }
   }
 
+  async function saveSlideKeys(payload) {
+    var r = await fetch('/api/sites/slide?source=' + encodeURIComponent(activeId), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var res = await r.json();
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+  }
+
+  async function changeSiteMode(siteId, slide) {
+    status('保存显示模式中…');
+    try {
+      await saveSlideKeys({ siteId: siteId, slide: slide });
+      await selectSource(activeId);
+      status(slide ? '已设为滑动模式（添加 "slide": true）' : '已设为常规模式（不添加 slide 字段）');
+    } catch (e) { status('显示模式保存失败：' + e.message, true); }
+  }
+
+  async function setAllSlide(slide) {
+    var ids = Array.prototype.map.call(document.querySelectorAll('#rows tr'), function (tr) { return tr.dataset.siteId; });
+    status('批量设置显示模式中…');
+    try {
+      await saveSlideKeys({ slideKeys: slide ? ids : [] });
+      await selectSource(activeId);
+      status(slide ? '已全部设为滑动模式' : '已全部设为常规模式');
+    } catch (e) { status('批量设置失败：' + e.message, true); }
+  }
+
   async function changeSiteDeleted(siteId, deleted) {
     if (deleted && !confirm('确定从订阅中删除站点「' + siteId + '」？可随时恢复。')) return;
     status(deleted ? '删除中…' : '恢复中…');
@@ -502,6 +547,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
   $('pyUploadBtn').addEventListener('click', uploadPy);
   $('restoreAllBtn').addEventListener('click', restoreAllSites);
   $('resetOrderBtn').addEventListener('click', resetOrder);
+  $('allNormalBtn').addEventListener('click', function () { setAllSlide(false); });
+  $('allSlideBtn').addEventListener('click', function () { setAllSlide(true); });
   document.querySelectorAll('.bulk[data-bulk]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var v = this.getAttribute('data-bulk');

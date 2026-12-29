@@ -29,6 +29,7 @@ function normalizeConfig(cfg) {
     if (!Array.isArray(s.ratioByName)) s.ratioByName = [];
     if (!Array.isArray(s.deletedKeys)) s.deletedKeys = [];
     if (!Array.isArray(s.siteOrder)) s.siteOrder = [];
+    if (!Array.isArray(s.slideKeys)) s.slideKeys = [];
     // 兼容旧格式：单个 pySite 迁移为 pySites 数组；保留 pySite 指向最后一个以向后兼容
     if (s.pySite && typeof s.pySite === 'object' && s.pySite.fileName) {
       if (!s.pySite.sourceId) s.pySite.sourceId = s.id;
@@ -95,6 +96,12 @@ function siteId(site) {
   if (site.name != null && String(site.name).trim()) return 'name:' + String(site.name);
   if (site.api != null && String(site.api).trim()) return 'api:' + String(site.api);
   return '';
+}
+
+// 站点是否为「滑动」模式（持久化在 src.slideKeys，标识与 deletedKeys/siteOrder 一致）
+function isSlideSite(site, src) {
+  const id = siteId(site);
+  return !!id && Array.isArray(src && src.slideKeys) && src.slideKeys.includes(id);
 }
 
 // 找到真正承载站点列表的数组（兼容 {sites:[...]} / 顶层数组 / 嵌套结构）
@@ -220,7 +227,11 @@ function applySiteChanges(data, src, base) {
 
 function injectStyle(data, src, styleType, base) {
   const sites = applySiteChanges(data, src, base);
-  sites.forEach(s => applyStyle(s, src, styleType));
+  sites.forEach(s => {
+    applyStyle(s, src, styleType);
+    // 常规：不改动源 JSON；滑动：为该站点添加 "slide": true 字段
+    if (isSlideSite(s, src)) s.slide = true;
+  });
   return data;
 }
 
@@ -231,6 +242,7 @@ function siteView(site, src, isPy) {
     name: site.name || '',
     api: site.api || '',
     isPy: !!isPy,
+    isSlide: isSlideSite(site, src),
     ...ratioInfo(site, src),
   };
 }
@@ -251,7 +263,7 @@ function publicSource(s) {
 }
 
 module.exports = {
-  normalizeConfig, findSource, getSource, ratioInfo, applyStyle, siteId,
+  normalizeConfig, findSource, getSource, ratioInfo, applyStyle, siteId, isSlideSite,
   getSitesArray, allSites, safeDecode, safeSegment, safeFileName, scriptKey,
   baseUrl, pySiteApi, publicPySite, publicPySites, buildPySite, sortSites, applySiteChanges,
   injectStyle, siteView, cleanRatioMap, publicSource,
